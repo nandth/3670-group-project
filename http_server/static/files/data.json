@@ -1,0 +1,17 @@
+{
+  "project": "3670 HTTP server",
+  "features": [
+    "static files",
+    "ETag/304",
+    "gzip",
+    "range requests",
+    "dashboard"
+  ],
+  "team": [
+    "Garrett",
+    "Shan",
+    "Dante",
+    "Rino",
+    "Nand"
+  ]
+}
