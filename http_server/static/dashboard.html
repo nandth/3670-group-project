@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard · Socket HTTP Server</title><link rel="icon" href="favicon.ico"><link rel="stylesheet" href="css/style.css"></head>
+<body data-page="dashboard"><header id="nav"></header>
+<main class="wrap">
+<div class="pagehead">
+  <div><h1>Live dashboard</h1><p class="sub" id="modeNote">Connecting…</p></div>
+  <div class="row"><span class="badge" id="mode">connecting</span><span class="muted small mono" id="uptime"></span><button class="btn ghost sm" id="pause">⏸ Pause</button></div>
+</div>
+
+<section class="kpis">
+  <div class="card kpi"><div class="l">Total requests</div><div class="v" id="k-total">0</div><canvas id="sp-total"></canvas></div>
+  <div class="card kpi"><div class="l">Throughput</div><div class="v" id="k-rps">0<small> req/s</small></div><canvas id="sp-rps"></canvas></div>
+  <div class="card kpi"><div class="l">Active connections</div><div class="v" id="k-active">–</div><canvas id="sp-active"></canvas></div>
+  <div class="card kpi"><div class="l">Avg latency</div><div class="v" id="k-avg">0<small> ms</small></div><canvas id="sp-avg"></canvas></div>
+  <div class="card kpi"><div class="l">p95 latency</div><div class="v" id="k-p95">0<small> ms</small></div><canvas id="sp-p95"></canvas></div>
+  <div class="card kpi"><div class="l">Error rate</div><div class="v" id="k-err">0<small> %</small></div><canvas id="sp-err"></canvas></div>
+</section>
+
+<section class="grid g2">
+  <div class="card"><div class="row"><h2 style="margin:0">Response time</h2><span class="sp"></span><div class="legend"><span><i style="background:var(--a1)"></i>average</span><span><i style="background:var(--warn)"></i>p95</span></div></div>
+    <canvas class="chart" id="chart"></canvas></div>
+  <div class="card"><h2>Status codes</h2><div class="row" style="gap:22px;flex-wrap:nowrap"><canvas id="donut" width="170" height="170" style="width:170px;height:170px;flex:none"></canvas><div class="legend" id="codes" style="flex-direction:column;gap:6px"></div></div></div>
+</section>
+
+<section class="grid g3">
+  <div class="card"><h2>Cache</h2>
+    <div class="row" style="gap:20px;flex-wrap:nowrap">
+      <div class="ring"><svg width="132" height="132" viewBox="0 0 100 100"><circle cx="50" cy="50" r="42" fill="none" stroke="var(--card2)" stroke-width="10"/><circle id="ringArc" cx="50" cy="50" r="42" fill="none" stroke="url(#rg)" stroke-width="10" stroke-linecap="round" stroke-dasharray="0 264" style="transition:stroke-dasharray .5s"/><defs><linearGradient id="rg"><stop offset="0" stop-color="#6ea8ff"/><stop offset="1" stop-color="#b06cff"/></linearGradient></defs></svg><div class="c"><div><span id="hitRate">–</span><small>hit rate</small></div></div></div>
+      <div class="stat-list" style="flex:1"><span>Hits</span><b id="c-hits">–</b><span>Misses</span><b id="c-miss">–</b><span>Entries</span><b id="c-ent">–</b><span>Evictions</span><b id="c-evict">–</b></div>
+    </div>
+    <div class="row" style="margin-top:16px"><label class="switch"><input type="checkbox" id="cacheToggle" checked> Caching</label><label class="switch"><input type="checkbox" id="kaToggle" checked> Persistent connections</label></div>
+    <div class="row" style="margin-top:12px"><label class="small muted">TTL (s) <input id="ttl" type="number" min="1" value="30" style="width:72px"></label><label class="small muted">Max entries <input id="maxEnt" type="number" min="1" value="100" style="width:80px"></label><button class="btn sm ghost" id="applyCache">Apply</button></div>
+    <p class="small muted" style="margin:10px 0 0">Needs the shared <code>/api/settings</code> + cache stats from the team's branches.</p>
+  </div>
+
+  <div class="card"><h2>Static file engine <span class="badge live" style="margin-left:6px;padding:2px 9px">live</span></h2>
+    <div class="stat-list"><span>Requests</span><b id="s-req">0</b><span>200 OK</span><b id="s-ok">0</b><span>304 Not Modified</span><b id="s-304">0</b><span>206 Partial</span><b id="s-206">0</b><span>404 / 403</span><b id="s-err">0</b><span>gzip responses</span><b id="s-gz">0</b><span>Bytes sent</span><b id="s-bytes">0</b><span>Saved by gzip</span><b id="s-sgz" style="color:var(--good)">0</b><span>Saved by 304</span><b id="s-s304" style="color:var(--good)">0</b></div>
+    <div class="row" style="margin-top:16px"><label class="switch"><input type="checkbox" id="t-gzip" checked> gzip</label><label class="switch"><input type="checkbox" id="t-etag" checked> ETag/304</label><label class="switch"><input type="checkbox" id="t-ranges" checked> Ranges</label></div>
+  </div>
+
+  <div class="card"><h2>Traffic by file type</h2><div id="types"></div></div>
+</section>
+
+<section class="grid g2">
+  <div class="card"><h2>Traffic generator</h2>
+    <div class="row"><label class="small muted">Requests<br><select id="g-count"><option>50</option><option selected>200</option><option>500</option><option>1000</option></select></label>
+      <label class="small muted">Concurrent clients<br><select id="g-conc"><option>1</option><option>10</option><option selected>50</option><option>100</option></select></label>
+      <label class="small muted" style="flex:1;min-width:200px">Target<br><select id="g-target" style="width:100%"></select></label></div>
+    <div class="row" style="margin-top:14px"><button class="btn" id="gen">▶ Generate traffic</button><button class="btn ghost" id="stop" disabled>Stop</button><span class="muted small" id="genState"></span></div>
+    <div class="bar" style="margin-top:14px"><i id="genBar" style="width:0"></i></div>
+    <div class="row" id="genRes" style="margin-top:14px"></div>
+    <p class="small muted" style="margin-bottom:0">Browsers cap connections per host, so the “concurrent clients” are in-flight requests. Use Rino's benchmark script for exact socket counts.</p>
+  </div>
+
+  <div class="card"><h2>A/B benchmark: see the difference</h2>
+    <div class="row"><select id="ab-kind" style="flex:1"><option value="gzip">gzip ON vs OFF → /files/big.txt</option><option value="etag">ETag/304 ON vs OFF → /files/big.txt</option><option value="cache">Cache ON vs OFF → selected target (needs /api/settings)</option></select><button class="btn" id="ab">Run comparison</button></div>
+    <div class="cmp" id="abOut" style="margin-top:16px"><span class="muted small">Runs 150 requests per variant at 20 concurrent, then restores your settings.</span></div>
+  </div>
+</section>
+
+<section class="card" style="margin-top:16px">
+  <div class="row" style="margin-bottom:10px"><h2 style="margin:0">Request log</h2><span class="sp"></span>
+    <input id="f-text" placeholder="Search path…" style="width:170px"><select id="f-method"><option value="">All methods</option><option>GET</option><option>POST</option><option>PUT</option><option>DELETE</option><option>HEAD</option></select>
+    <select id="f-status"><option value="">All status</option><option value="2">2xx</option><option value="3">3xx</option><option value="4">4xx</option><option value="5">5xx</option></select>
+    <button class="btn sm ghost" id="csv">Export CSV</button></div>
+  <div style="overflow:auto;max-height:420px"><table><thead><tr><th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>ms</th></tr></thead><tbody id="log"></tbody></table></div>
+  <p class="small muted" id="logNote" style="margin-bottom:0"></p>
+</section>
+</main>
+<script src="js/common.js"></script><script src="js/dashboard.js"></script>
+</body></html>
