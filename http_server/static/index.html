@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Socket HTTP Server · built from raw TCP sockets</title>
+<meta name="description" content="Multithreaded HTTP/1.1 server with caching, a REST API and real-time monitoring.">
+<link rel="icon" href="favicon.ico"><link rel="stylesheet" href="css/style.css"></head>
+<body data-page="home"><header id="nav"></header>
+<main class="wrap">
+
+<section class="hero">
+  <span class="badge live" id="srv">Served by this very server</span>
+  <h1 style="margin-top:18px">A multithreaded <span class="grad">HTTP/1.1 server</span> built from raw TCP sockets</h1>
+  <p>Intelligent caching, a REST API and real-time performance monitoring: no frameworks, no third-party libraries. Everything on this page was delivered by our own code.</p>
+  <div class="row"><a class="btn" href="dashboard.html">Open live dashboard →</a><a class="btn ghost" href="playground.html">HTTP playground</a><a class="btn ghost" href="files/">Browse files</a></div>
+  <div class="chips">
+    <div class="chip"><b id="c-req">–</b><span>static requests served</span></div>
+    <div class="chip"><b id="c-304">–</b><span>304 Not Modified</span></div>
+    <div class="chip"><b id="c-gz">–</b><span>saved by gzip</span></div>
+    <div class="chip"><b id="c-304b">–</b><span>saved by conditional GET</span></div>
+  </div>
+</section>
+
+<section class="grid g4" id="features"></section>
+
+<section class="grid g2">
+  <div class="card"><h2>How a request flows</h2>
+    <svg class="diagram" viewBox="0 0 620 250" role="img" aria-label="Request flow diagram">
+      <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#6ea8ff"/><stop offset="1" stop-color="#b06cff"/></linearGradient></defs>
+      <rect x="10" y="95" width="100" height="60" rx="12"/><text x="60" y="122" text-anchor="middle">Browser</text><text class="m" x="60" y="140" text-anchor="middle">GET /index.html</text>
+      <rect class="hot" x="150" y="95" width="110" height="60" rx="12"/><text class="w" x="205" y="122" text-anchor="middle">TCP socket</text><text class="w" x="205" y="140" text-anchor="middle" style="font-size:11px;font-weight:500">thread per client</text>
+      <rect x="300" y="95" width="100" height="60" rx="12"/><text x="350" y="122" text-anchor="middle">Parser</text><text class="m" x="350" y="140" text-anchor="middle">HTTP/1.1 framing</text>
+      <rect x="440" y="95" width="80" height="60" rx="12"/><text x="480" y="122" text-anchor="middle">Router</text><text class="m" x="480" y="140" text-anchor="middle">dispatch()</text>
+      <rect x="440" y="10" width="170" height="50" rx="12"/><text x="525" y="32" text-anchor="middle">Static files</text><text class="m" x="525" y="48" text-anchor="middle">MIME · ETag · gzip · ranges</text>
+      <rect x="460" y="190" width="150" height="50" rx="12"/><text x="535" y="212" text-anchor="middle">REST API · Cache</text><text class="m" x="535" y="228" text-anchor="middle">JSON · stats · settings</text>
+      <path d="M110 125H150"/><path d="M260 125H300"/><path d="M400 125H440"/><path d="M480 95V60"/><path d="M500 155V190"/>
+    </svg>
+    <p class="muted small" style="margin:8px 0 0">Responses travel back along the same connection (persistent by default on HTTP/1.1) and are logged for the dashboard.</p>
+  </div>
+  <div class="card"><h2>Security lab: try to break it</h2>
+    <p class="muted small" style="margin-top:0">Each button fires a real attack request at this server. Browsers normalise <code>../</code> before sending, so these use encodings that slip past the browser: the server must catch them.</p>
+    <div class="row" style="margin-bottom:12px"><button class="btn sm" id="attack">Run all attacks</button><span class="muted small" id="attackSum"></span></div>
+    <div id="attacks"></div>
+  </div>
+</section>
+
+<section class="card" style="margin-top:16px"><div class="row" style="margin-bottom:6px"><h2 style="margin:0">File lab: MIME types, compression and conditional requests</h2><span class="sp"></span>
+  <button class="btn sm" id="probe">Fetch all</button><button class="btn sm ghost" id="probe304">Repeat with If-None-Match (expect 304)</button></div>
+  <div style="overflow:auto"><table><thead><tr><th>File</th><th>Status</th><th>Content-Type</th><th>Encoding</th><th>Body</th><th>On the wire</th><th>ETag</th></tr></thead><tbody id="filelab"></tbody></table></div>
+</section>
+
+<section class="grid g2">
+  <div class="card"><h2>Images are sent byte-for-byte</h2>
+    <div class="gallery"><img src="img/sample.png" alt="PNG sample" loading="lazy"><img src="img/sample.jpg" alt="JPEG sample" loading="lazy"><img src="img/sample.gif" alt="Animated GIF sample" loading="lazy"><img src="img/logo.svg" alt="SVG logo" loading="lazy"></div>
+    <p class="muted small" style="margin-bottom:0">PNG · JPEG · GIF · SVG: four MIME types detected from the extension, with long-lived <code>Cache-Control</code> for assets.</p></div>
+  <div class="card"><h2>Team &amp; branches</h2>
+    <div class="stat-list" style="font-size:14px">
+      <span>Garrett · caching</span><code>feat/caching</code><span>Shan · static files &amp; dashboard</span><code>feat/static-files</code>
+      <span>Dante · REST API</span><code>feat/endpoints</code><span>Rino · benchmarking</span><code>feat/benchmarking</code><span>Nand · core &amp; integration</span><code>feat/server-core</code></div>
+  </div>
+</section>
+<div class="footer">Built for COMP-3670 · Python sockets · no external dependencies</div>
+</main>
+<script src="js/common.js"></script><script src="js/main.js"></script>
+</body></html>
