@@ -30,8 +30,8 @@
       <div class="stat-list" style="flex:1"><span>Hits</span><b id="c-hits">–</b><span>Misses</span><b id="c-miss">–</b><span>Entries</span><b id="c-ent">–</b><span>Evictions</span><b id="c-evict">–</b></div>
     </div>
     <div class="row" style="margin-top:16px"><label class="switch"><input type="checkbox" id="cacheToggle" checked> Caching</label><label class="switch"><input type="checkbox" id="kaToggle" checked> Persistent connections</label></div>
-    <div class="row" style="margin-top:12px"><label class="small muted">TTL (s) <input id="ttl" type="number" min="1" value="30" style="width:72px"></label><label class="small muted">Max entries <input id="maxEnt" type="number" min="1" value="100" style="width:80px"></label><button class="btn sm ghost" id="applyCache">Apply</button></div>
-    <p class="small muted" style="margin:10px 0 0">Needs the shared <code>/api/settings</code> + cache stats from the team's branches.</p>
+    <div class="row" style="margin-top:12px"><label class="small muted">TTL (s) <input id="ttl" type="number" min="0" max="3600" value="60" style="width:72px"></label><label class="small muted">Max entries <input id="maxEnt" type="number" min="1" max="10000" value="100" style="width:80px"></label><button class="btn sm ghost" id="applyCache">Apply</button></div>
+    <p class="small muted" style="margin:10px 0 0">Live settings from <code>/api/config</code>. Static files use their own validators and compression.</p>
   </div>
 
   <div class="card"><h2>Static file engine <span class="badge live" style="margin-left:6px;padding:2px 9px">live</span></h2>
@@ -54,7 +54,7 @@
   </div>
 
   <div class="card"><h2>A/B benchmark: see the difference</h2>
-    <div class="row"><select id="ab-kind" style="flex:1"><option value="gzip">gzip ON vs OFF → /files/big.txt</option><option value="etag">ETag/304 ON vs OFF → /files/big.txt</option><option value="cache">Cache ON vs OFF → selected target (needs /api/settings)</option></select><button class="btn" id="ab">Run comparison</button></div>
+    <div class="row"><select id="ab-kind" style="flex:1"><option value="gzip">gzip ON vs OFF → /files/big.txt</option><option value="etag">ETag/304 ON vs OFF → /files/big.txt</option><option value="cache">Cache ON vs OFF → /health</option></select><button class="btn" id="ab">Run comparison</button></div>
     <div class="cmp" id="abOut" style="margin-top:16px"><span class="muted small">Runs 150 requests per variant at 20 concurrent, then restores your settings.</span></div>
   </div>
 </section>

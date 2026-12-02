@@ -101,14 +101,14 @@ rollback is best effort: if a component's setter also fails while restoring, tha
 value may stay changed. `GET /api/config` waits for any update in progress, so it
 never shows half an update.
 
-**Required server change for `PUT /api/config`:** `Request` has no client-address
+**Client address for `PUT /api/config`:** `Request` has no client-address
 field, so the server must attach one after parsing each request:
 
 ```python
 request.client_address = address   # the tuple returned by accept()
 ```
 
-Without it, configuration changes are refused (403).
+The integrated server now sets this field; without it, configuration changes are refused (403).
 
 This is an access restriction, not authentication: any program running on the
 same machine can change the settings. Because PUT with a JSON body triggers a

@@ -24,8 +24,17 @@ class HTTPServer:
         self._slots = threading.BoundedSemaphore(max_clients)
         self._stopping = threading.Event()
         self._lock = threading.Lock()
+        self._persistent_connections = True
         self._clients = set()
         self._workers = set()
+
+    def get_persistent_connections(self):
+        with self._lock:
+            return self._persistent_connections
+
+    def set_persistent_connections(self, enabled):
+        with self._lock:
+            self._persistent_connections = enabled
 
     def serve_forever(self):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
@@ -85,9 +94,11 @@ class HTTPServer:
                         return  # A framing error makes reuse unsafe.
                     except socket.timeout:
                         return  # Also closes idle persistent connections.
+                    request.client_address = address
                     keep_alive = request.keep_alive
                     try:
                         response = self.handler(request)
+                        keep_alive = keep_alive and self.get_persistent_connections()
                         message = encode_response(response, request.version, keep_alive,
                                                   request.method == "HEAD")
                     except Exception:

@@ -288,7 +288,7 @@ def _autoindex(request, directory, root, url_path):
             f"<tbody>{parent}{''.join(rows)}</tbody></table></div></main></body></html>")
     _bump(ok=1, bytes_sent=len(page))
     return Response(200, page.encode(), dict(_SEC, **{
-        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-cache",
+        "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store",
         "X-Frame-Options": "SAMEORIGIN"}))
 
 

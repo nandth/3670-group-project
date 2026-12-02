@@ -207,7 +207,10 @@ class CachingHandler:
         path = request.target.partition("?")[0]
         if not self.cache.is_enabled() or not (request.method in SAFE_METHODS
             and not path.startswith(NEVER_CACHED_PREFIXES)
-            and "authorization" not in request.headers):
+            and "authorization" not in request.headers
+            and "range" not in request.headers
+            and "if-modified-since" not in request.headers
+            and "if-range" not in request.headers):
             response = self.handler(request)
             if request.method not in SAFE_METHODS and 200 <= response.status < 400:
                 self.cache.invalidate_path(path)
@@ -229,6 +232,10 @@ class CachingHandler:
             response = self.handler(request)
 
             if response.status != 200:
+                return response
+            # Static files own their validators and negotiated representations.
+            if any(key.lower() in {"last-modified", "vary", "content-encoding"}
+                   for key in response.headers):
                 return response
             cache_control = next(
                 (value for key, value in response.headers.items() if key.lower() == "cache-control"),

@@ -270,9 +270,12 @@ def build_server(host: str = "127.0.0.1", port: int = 8080, client_timeout: floa
     cached = build_cached_handler(routes or dispatch, ResponseCache(enabled=cache_enabled))
     register_with_api(metrics)
     HOOKS.set_server_start_time(time.monotonic())
-    return MonitoredHTTPServer(host, port, handler=MetricsHandler(cached, metrics),
+    server = MonitoredHTTPServer(host, port, handler=MetricsHandler(cached, metrics),
                                client_timeout=client_timeout, max_clients=max_clients,
                                metrics=metrics)
+    HOOKS.register_setting("persistent_connections", bool,
+                           server.get_persistent_connections, server.set_persistent_connections)
+    return server
 
 
 def main() -> None:
