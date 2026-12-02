@@ -2,10 +2,10 @@ const PRESETS = {
   'Static files': [['GET', '/'], ['GET', '/css/style.css'], ['GET', '/img/sample.png'], ['GET', '/files/data.json'], ['GET', '/files/big.txt'], ['GET', '/files/']],
   'Conditional & partial': [['GET', '/files/big.txt', [['Range', 'bytes=0-99']]], ['GET', '/files/notes.txt', [['Range', 'bytes=-20']]], ['GET', '/files/notes.txt', [['Range', 'bytes=9999-']]]],
   'Errors & security': [['GET', '/does-not-exist'], ['GET', '/.env'], ['GET', '/..%5c..%5cetc%5cpasswd'], ['POST', '/index.html'], ['GET', '/files']],
-  'REST API (Dante)': [['GET', '/api/stats'], ['POST', '/echo', [['Content-Type', 'application/json']], '{"hello":"world"}'], ['GET', '/api/items'], ['POST', '/api/items', [['Content-Type', 'application/json']], '{"name":"demo"}'], ['DELETE', '/api/items/1'], ['GET', '/api/delay?ms=300']],
+  'REST API (Dante)': [['GET', '/api/stats'], ['POST', '/api/echo', [['Content-Type', 'application/json']], '{"hello":"world"}'], ['GET', '/api/tasks'], ['POST', '/api/tasks', [['Content-Type', 'application/json']], '{"title":"demo"}'], ['DELETE', '/api/tasks?id=1'], ['PUT', '/api/tasks?id=1', [['Content-Type', 'application/json']], '{"title":"Updated task","completed":true}'], ['GET', '/api/cache'], ['GET', '/api/config'], ['GET', '/api/delay?ms=300']],
   'Server engine': [['GET', '/api/static-stats'], ['POST', '/api/static-config', [['Content-Type', 'application/json']], '{"gzip": false}'], ['POST', '/api/static-config', [['Content-Type', 'application/json']], '{"gzip": true}']],
 };
-const STATUS = {200: 'OK: the file was sent', 206: 'Partial Content: only the requested byte range', 301: 'Moved Permanently: follow the Location header', 304: 'Not Modified: your cached copy is still valid, no body sent',
+const STATUS = {200: 'OK', 201: 'Created', 204: 'No Content', 206: 'Partial Content: only the requested byte range', 301: 'Moved Permanently: follow the Location header', 304: 'Not Modified: your cached copy is still valid, no body sent',
   400: 'Bad Request', 403: 'Forbidden: blocked by the server', 404: 'Not Found', 405: 'Method Not Allowed: see the Allow header', 413: 'Payload Too Large', 416: 'Range Not Satisfiable', 500: 'Internal Server Error', 501: 'Not Implemented'};
 const rows = {params: [], headers: []};
 let lastEtag = null, lastRes = null, blobUrl = null;

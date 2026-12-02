@@ -131,3 +131,7 @@ benchmark clients plus the dashboard would go over the default limit of 100. Use
 Run the benchmarks on the machine you present from, and close other heavy programs
 first. Numbers vary between machines and between runs, so run it two or three times
 and report typical values.
+
+### Static file integration
+
+The response cache avoids storing negotiated static file responses (Last-Modified, Vary or Content-Encoding) and passes Range and date-conditional requests through to the static file engine. Directory listings are not stored. Static gzip and ETag behavior remains independent of the response cache. Use `/health` for a simple live cache HIT/MISS demonstration; the private benchmark still uses `/bench/report` to measure caching expensive responses. The integrated server also exposes `persistent_connections` through `GET/PUT /api/config`.

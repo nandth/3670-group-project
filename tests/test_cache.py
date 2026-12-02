@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from http_server.chache import (CacheEntry, CachingHandler, ResponseCache, build_cached_handler, etag_matches, make_etag)
+from http_server.cache import (CacheEntry, CachingHandler, ResponseCache, build_cached_handler, etag_matches, make_etag)
 from http_server.integration import HOOKS
 from http_server.protocol import Request, Response
 from http_server.routes import dispatch
@@ -344,8 +344,8 @@ class ApiIntegrationTests(unittest.TestCase):
         HOOKS.reset()
 
     def test_api_cache_endpoint_reports_cache(self):
-        self.handler(request("/"))
-        self.handler(request("/"))
+        self.handler(request("/health"))
+        self.handler(request("/health"))
         response = self.handler(request("/api/cache"))
         data = json.loads(response.body)
         self.assertEqual((data["hits"], data["misses"], data["entries"]), (1, 1, 1))
@@ -356,7 +356,7 @@ class ApiIntegrationTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.assertFalse(self.cache.is_enabled())
         self.assertEqual((self.cache.get_ttl(), self.cache.get_max_entries()), (5, 10))
-        self.assertNotIn("X-Cache", self.handler(request("/")).headers)
+        self.assertNotIn("X-Cache", self.handler(request("/health")).headers)
 
     def test_config_rejects_bad_cache_values(self):
         for body in (b'{"cache_ttl_seconds": 3601}', b'{"cache_max_entries": 0}'):
@@ -383,24 +383,24 @@ class TcpCacheTests(unittest.TestCase):
         HOOKS.reset()
 
     def test_304_over_tcp_has_no_body(self):
-        status, headers, body = http(self.server.port, "GET", "/")
+        status, headers, body = http(self.server.port, "GET", "/health")
         self.assertEqual((status, headers["x-cache"]), (200, "MISS"))
         self.assertEqual(int(headers["content-length"]), len(body))
-        status, headers, body = http(self.server.port, "GET", "/", {"If-None-Match": headers["etag"]})
+        status, headers, body = http(self.server.port, "GET", "/health", {"If-None-Match": headers["etag"]})
         self.assertEqual(status, 304)
         self.assertEqual(body, b"")
         self.assertNotIn("content-length", headers)
     def test_bandwidth_difference_between_200_and_304(self):
-        _, headers, full = http(self.server.port, "GET", "/")
-        _, _, empty = http(self.server.port, "GET", "/", {"If-None-Match": headers["etag"]})
+        _, headers, full = http(self.server.port, "GET", "/health")
+        _, _, empty = http(self.server.port, "GET", "/health", {"If-None-Match": headers["etag"]})
         self.assertGreater(len(full), 0)
         self.assertEqual(len(empty), 0)
 
     def test_toggling_cache_changes_server_behaviour(self):
-        http(self.server.port, "GET", "/")
-        self.assertEqual(http(self.server.port, "GET", "/")[1]["x-cache"], "HIT")
+        http(self.server.port, "GET", "/health")
+        self.assertEqual(http(self.server.port, "GET", "/health")[1]["x-cache"], "HIT")
         self.cache.set_enabled(False)
-        headers = http(self.server.port, "GET", "/")[1]
+        headers = http(self.server.port, "GET", "/health")[1]
         self.assertNotIn("x-cache", headers)
         self.assertNotIn("etag", headers)
 
@@ -412,7 +412,7 @@ class TcpCacheTests(unittest.TestCase):
 
     def test_parallel_clients(self):
         with ThreadPoolExecutor(max_workers=20) as pool:
-            results = list(pool.map(lambda _: http(self.server.port, "GET", "/"), range(60)))
+            results = list(pool.map(lambda _: http(self.server.port, "GET", "/health"), range(60)))
         self.assertTrue(all(status == 200 for status, _, _ in results))
         self.assertEqual(len({headers["etag"] for _, headers, _ in results}), 1)
         stats = self.cache.stats()

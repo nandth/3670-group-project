@@ -29,6 +29,11 @@ class CacheEntry:
         return len(self.body)
 
 # helper functions
+
+# Generate an ETag using the hash of the response body
+def make_etag(body: bytes) -> str:
+    return '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
+
 #Check if If-None-Match header matches the ETag
 def etag_matches(if_none_match, etag):
     def opaque(tag):
@@ -127,13 +132,13 @@ class ResponseCache:
         with self._lock:
             return self._generation
 
-    def put(self, key, entry, generation):
+    def put(self, key, entry, generation=None):
         if entry.size > self._max_entry_bytes:
             return False
         with self._lock:
             if not self._enabled:
                 return False
-            if generation and generation != self._generation:
+            if generation is not None and generation != self._generation:
                 return False
             if key in self._entries:
                 self.remove_locked(key)
@@ -202,7 +207,10 @@ class CachingHandler:
         path = request.target.partition("?")[0]
         if not self.cache.is_enabled() or not (request.method in SAFE_METHODS
             and not path.startswith(NEVER_CACHED_PREFIXES)
-            and "authorization" not in request.headers):
+            and "authorization" not in request.headers
+            and "range" not in request.headers
+            and "if-modified-since" not in request.headers
+            and "if-range" not in request.headers):
             response = self.handler(request)
             if request.method not in SAFE_METHODS and 200 <= response.status < 400:
                 self.cache.invalidate_path(path)
@@ -225,6 +233,10 @@ class CachingHandler:
 
             if response.status != 200:
                 return response
+            # Static files own their validators and negotiated representations.
+            if any(key.lower() in {"last-modified", "vary", "content-encoding"}
+                   for key in response.headers):
+                return response
             cache_control = next(
                 (value for key, value in response.headers.items() if key.lower() == "cache-control"),
                 None
@@ -239,7 +251,7 @@ class CachingHandler:
             for key in [k for k in headers if k.lower() == "etag"]:
                 del headers[key]
 
-            etag = '"' + hashlib.sha256(response.body).hexdigest()[:32] + '"'
+            etag = make_etag(response.body)
             headers["ETag"] = etag
             entry = CacheEntry(response.body, tuple(headers.items()), etag, self.cache.now())
 

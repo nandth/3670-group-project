@@ -1,10 +1,11 @@
 /* Live dashboard.
  *
  * Server contract (all optional; the page degrades gracefully):
- *   GET  /api/stats        -> { total_requests, active_connections, avg_latency_ms, p95_latency_ms,
- *                               cache:{enabled,hits,misses,entries,evictions}, status_codes:{"200":n},
- *                               recent:[{time,method,path,status,ms}] }
- *   POST /api/settings     -> { cache_enabled, keep_alive, cache_ttl, cache_max_entries }
+ *   GET  /api/stats        -> { total_requests, active_connections, average_latency_ms, p95_latency_ms,
+ *                               status_codes:{"200":n},
+ *                               recent_requests:[{time,method,path,status,latency_ms}] }
+ *   GET /api/cache          -> {enabled,hits,misses,entries,evictions}
+ *   GET/PUT /api/config     -> {cache_enabled,persistent_connections,cache_ttl_seconds,cache_max_entries}
  *   GET  /api/static-stats -> static file engine counters   (implemented in static_files.py)
  *   POST /api/static-config-> { gzip, etag, ranges, autoindex }
  * Without /api/stats the dashboard shows client-side measurements of REAL requests.
@@ -27,23 +28,24 @@ function track(method, path, status, ms) {
   local.lat.push(ms); if (local.lat.length > 300) local.lat.shift();
   local.log.unshift({time: new Date().toLocaleTimeString(), method, path, status, ms: +ms.toFixed(2)}); local.log.length = Math.min(local.log.length, 200);
 }
-async function timed(method, url, headers) {
+async function timed(method, url, headers, cacheMode = "no-store") {
   const t = performance.now();
-  try { const r = await fetch(url, {method, cache: 'no-store', headers}); const b = await r.arrayBuffer(); const ms = performance.now() - t; track(method, url, r.status, ms); return {status: r.status, ms, bytes: b.byteLength}; }
+  try { const r = await fetch(url, {method, cache: cacheMode, headers}); const b = await r.arrayBuffer(); const ms = performance.now() - t; track(method, url, r.status, ms); return {status: r.status, ms, bytes: b.byteLength, cacheStatus: r.headers.get("x-cache")}; }
   catch { const ms = performance.now() - t; track(method, url, 0, ms); return {status: 0, ms, bytes: 0}; }
 }
-async function post(url, body) {
-  try { const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-    if (!r.ok) { toast(`${url} replied ${r.status}: endpoint not available yet`, 'err'); return false; } return true; }
+async function post(url, body, method = "POST") {
+  try { const r = await fetch(url, {method, headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    if (!r.ok) { toast(`${url} replied ${r.status}: request failed`, 'err'); return false; } return true; }
   catch (e) { toast('Could not reach server: ' + e.message, 'err'); return false; }
 }
 async function getEtag(path) { const r = await fetch(path, {method: 'HEAD', cache: 'no-store'}); return r.headers.get('etag'); }
 
 /* ---------- normalise live / local data ---------- */
 const errShare = codes => { const t = Object.values(codes).reduce((a, b) => a + b, 0); return t ? 100 * Object.entries(codes).filter(([c]) => c >= 500 || c === '0').reduce((a, [, n]) => a + n, 0) / t : 0; };
-function fromApi(s) {
-  const codes = s.status_codes || (s.recent || []).reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {});
-  return {total: s.total_requests || 0, active: s.active_connections ?? null, avg: s.avg_latency_ms || 0, p95: s.p95_latency_ms || 0, cache: s.cache || null, codes, recent: s.recent || [], err: errShare(codes)};
+function fromApi(s, cache) {
+  const recent = (s.recent_requests || []).map(r => ({...r, time: typeof r.time === "number" ? new Date(r.time * 1000).toLocaleTimeString() : r.time, ms: r.latency_ms}));
+  const codes = s.status_codes || recent.reduce((a, r) => (a[r.status] = (a[r.status] || 0) + 1, a), {});
+  return {total: s.total_requests || 0, active: s.active_connections ?? null, avg: s.average_latency_ms || 0, p95: s.p95_latency_ms || 0, cache: cache || null, codes, recent, err: errShare(codes)};
 }
 const fromLocal = () => ({total: local.total, active: null, avg: local.lat.length ? local.lat.reduce((a, b) => a + b, 0) / local.lat.length : 0, p95: pct(local.lat, 95), cache: null, codes: local.codes, recent: local.log, err: errShare(local.codes)});
 
@@ -91,7 +93,7 @@ function render(m) {
   $('#hitRate').textContent = tot ? Math.round(rate * 100) + '%' : '–'; $('#ringArc').setAttribute('stroke-dasharray', `${rate * 264} 264`);
   $('#c-hits').textContent = c ? fmtNum(c.hits) : '–'; $('#c-miss').textContent = c ? fmtNum(c.misses) : '–';
   $('#c-ent').textContent = c ? fmtNum(c.entries) : '–'; $('#c-evict').textContent = c?.evictions !== undefined ? fmtNum(c.evictions) : '–';
-  if (c && c.enabled !== undefined && document.activeElement !== $('#cacheToggle')) $('#cacheToggle').checked = c.enabled;
+  if (c && !busy && c.enabled !== undefined && document.activeElement !== $('#cacheToggle')) $('#cacheToggle').checked = c.enabled;
   lastRecent = m.recent; renderLog();
 }
 function renderLog() {
@@ -120,21 +122,25 @@ async function loadStatic() {
   } catch { /* opened without the server */ }
 }
 [['#t-gzip', 'gzip'], ['#t-etag', 'etag'], ['#t-ranges', 'ranges']].forEach(([id, k]) => $(id).onchange = async e => { if (await post('/api/static-config', {[k]: e.target.checked})) toast(`${k} ${e.target.checked ? 'enabled' : 'disabled'}`); });
-$('#cacheToggle').onchange = async e => { if (await post('/api/settings', {cache_enabled: e.target.checked})) toast('Caching ' + (e.target.checked ? 'enabled' : 'disabled')); };
-$('#kaToggle').onchange = async e => { if (await post('/api/settings', {keep_alive: e.target.checked})) toast('Persistent connections ' + (e.target.checked ? 'on' : 'off')); };
-$('#applyCache').onclick = async () => { if (await post('/api/settings', {cache_ttl: +$('#ttl').value, cache_max_entries: +$('#maxEnt').value})) toast('Cache limits applied'); };
+$('#cacheToggle').onchange = async e => { if (await post('/api/config', {cache_enabled: e.target.checked}, 'PUT')) toast('Caching ' + (e.target.checked ? 'enabled' : 'disabled')); };
+$('#kaToggle').onchange = async e => { if (await post('/api/config', {persistent_connections: e.target.checked}, 'PUT')) toast('Persistent connections ' + (e.target.checked ? 'on' : 'off')); };
+['#ttl', '#maxEnt'].forEach(id => $(id).addEventListener('input', () => $(id).dataset.dirty = '1'));
+$('#applyCache').onclick = async () => { if (await post('/api/config', {cache_ttl_seconds: +$('#ttl').value, cache_max_entries: +$('#maxEnt').value}, 'PUT')) { delete $('#ttl').dataset.dirty; delete $('#maxEnt').dataset.dirty; toast('Cache limits applied'); } };
 
 /* ---------- load generator ---------- */
-async function runLoad({count, conc, target, etag, onProgress}) {
+async function runLoad({count, conc, target, etag, onProgress, cacheMode = "no-store"}) {
   performance.clearResourceTimings(); const w0 = performance.now();
   if (target === '@304' && etag === undefined) etag = await getEtag('/files/big.txt');
-  const lat = [], codes = {}; let sent = 0, done = 0, fail = 0;
+  const lat = [], codes = {}, measuredUrls = new Set(); let sent = 0, done = 0, fail = 0, hits = 0;
   const pick = i => target === '@mix' ? [MIX[i % MIX.length]] : target === '@304' ? ['/files/big.txt', etag ? {'If-None-Match': etag} : undefined] : [target];
-  const worker = async () => { while (sent < count && !stopFlag.stop) { const i = sent++, [url, headers] = pick(i), r = await timed('GET', url, headers);
+  const worker = async () => { while (sent < count && !stopFlag.stop) { const i = sent++, [url, headers] = pick(i);
+    measuredUrls.add(new URL(url, location.href).href);
+    const r = await timed('GET', url, headers, cacheMode);
+    if (r.cacheStatus === 'HIT') hits++;
     lat.push(r.ms); codes[r.status] = (codes[r.status] || 0) + 1; if (r.status === 0 || r.status >= 500) fail++; done++; onProgress?.(done / count); } };
   const t = performance.now(); await Promise.all(Array.from({length: Math.min(conc, count)}, worker)); const secs = (performance.now() - t) / 1000;
-  const wire = performance.getEntriesByType('resource').filter(e => e.startTime >= w0 && e.initiatorType === 'fetch').reduce((a, e) => a + (e.transferSize || e.encodedBodySize || 0), 0);
-  return {done, secs, rps: done / secs, avg: lat.reduce((a, b) => a + b, 0) / (lat.length || 1), p95: pct(lat, 95), fail, wire, codes};
+  const wire = performance.getEntriesByType('resource').filter(e => e.startTime >= w0 && e.initiatorType === 'fetch' && measuredUrls.has(e.name)).reduce((a, e) => a + (e.transferSize || e.encodedBodySize || 0), 0);
+  return {done, secs, rps: done / secs, avg: lat.reduce((a, b) => a + b, 0) / (lat.length || 1), p95: pct(lat, 95), fail, wire, codes, hits};
 }
 $('#gen').onclick = async () => {
   busy = true; stopFlag = {stop: false}; $('#gen').disabled = true; $('#stop').disabled = false; $('#genState').textContent = 'Running…';
@@ -149,7 +155,7 @@ $('#stop').onclick = () => stopFlag.stop = true;
 const AB = {
   gzip: {target: () => '/files/big.txt', toggle: '#t-gzip', set: v => post('/api/static-config', {gzip: v}), on: 'gzip ON', off: 'gzip OFF'},
   etag: {target: () => '@304', toggle: '#t-etag', set: v => post('/api/static-config', {etag: v}), on: 'ETag ON (304)', off: 'ETag OFF (200)'},
-  cache: {target: () => $('#g-target').value, toggle: '#cacheToggle', set: v => post('/api/settings', {cache_enabled: v}), on: 'cache ON', off: 'cache OFF'},
+  cache: {target: () => '/health', toggle: '#cacheToggle', set: v => post('/api/config', {cache_enabled: v}, 'PUT'), on: 'cache ON', off: 'cache OFF'},
 };
 $('#ab').onclick = async () => {
   const cfg = AB[$('#ab-kind').value], orig = $(cfg.toggle).checked; busy = true; stopFlag = {stop: false}; $('#ab').disabled = true;
@@ -158,30 +164,61 @@ $('#ab').onclick = async () => {
     let etag; if (cfg.target() === '@304') { await cfg.set(true); etag = await getEtag('/files/big.txt'); }
     const res = [];
     for (const v of [true, false]) {
-      if (!await cfg.set(v)) return out.innerHTML = '<span class="muted small">The settings endpoint isn\'t available yet; try the gzip or ETag comparison.</span>';
+      if (!await cfg.set(v)) return out.innerHTML = '<span class="muted small">The settings update failed; comparison stopped.</span>';
       await sleep(150); out.innerHTML = `<span class="muted small">Running ${v ? cfg.on : cfg.off}…</span>`;
-      res.push(await runLoad({count: 150, conc: 20, target: cfg.target(), etag}));
+      const isCache = $('#ab-kind').value === 'cache';
+      const target = isCache ? '/health?ab=' + Date.now() : cfg.target();
+      if (isCache && v) await timed('GET', target, undefined, 'default');
+      const run = await runLoad({count: 150, conc: 20, target, etag, cacheMode: isCache ? 'default' : 'no-store'});
+      if (isCache && (run.done !== 150 || run.codes[200] !== 150 || (v && run.hits !== run.done) || (!v && run.hits !== 0))) {
+        out.textContent = 'Cache comparison could not verify hits in this browser. Use the Python benchmark for reliable results.';
+        return;
+      }
+      if ($('#ab-kind').value === 'etag' && run.codes[v ? 304 : 200] !== 150) {
+        out.textContent = 'Conditional comparison could not verify expected HTTP statuses. Use the Python benchmark.';
+        return;
+      }
+      if ($('#ab-kind').value === 'gzip' && run.codes[200] !== 150) {
+        out.textContent = 'Compression comparison did not receive all 200 responses.';
+        return;
+      }
+      res.push(run);
     }
     const [a, b] = res, M = [['Throughput', r => r.rps, v => v.toFixed(0) + ' req/s', true], ['Avg latency', r => r.avg, v => v.toFixed(1) + ' ms', false], ['Bytes on wire', r => r.wire, fmtBytes, false]];
     out.innerHTML = M.map(([name, get, fmt, hi]) => { const x = get(a), y = get(b), mx = Math.max(x, y, 1e-9), win = (hi ? x >= y : x <= y) ? 'ON' : 'OFF', diff = Math.abs(x - y) / (Math.max(x, y) || 1) * 100;
       return `<div><div class="row small" style="justify-content:space-between;margin-bottom:6px"><b>${name}</b><span class="pill s2">${win} better by ${diff.toFixed(0)}%</span></div>
         <div class="line"><span class="small muted">${cfg.on}</span><div class="bar"><i style="width:${100 * x / mx}%"></i></div><b class="mono small">${fmt(x)}</b></div>
         <div class="line"><span class="small muted">${cfg.off}</span><div class="bar alt"><i style="width:${100 * y / mx}%"></i></div><b class="mono small">${fmt(y)}</b></div></div>`; }).join('');
-  } finally { await cfg.set(orig); busy = false; $('#ab').disabled = false; }
+  } finally { if (!await cfg.set(orig)) toast('Could not restore original settings', 'err'); busy = false; $('#ab').disabled = false; }
 };
 
 /* ---------- main loop ---------- */
 async function tick() {
   $('#uptime').textContent = 'watching for ' + new Date(Date.now() - t0).toISOString().slice(11, 19);
   if (paused) return;
-  let live = null;
+  let live = null, cache = null;
   try { const r = await fetch('/api/stats', {cache: 'no-store'}); if (r.ok && (r.headers.get('content-type') || '').includes('json')) live = await r.json(); } catch { /* no API */ }
-  if (live) { mode = 'live'; }
+  if (live) {
+    mode = 'live';
+    try {
+      const [c, config] = await Promise.all(['/api/cache', '/api/config'].map(async path => {
+        const r = await fetch(path, {cache: 'no-store'}); return r.ok ? r.json() : null;
+      }));
+      cache = c;
+      if (config && !busy) {
+        for (const [id, key] of [['#ttl','cache_ttl_seconds'], ['#maxEnt','cache_max_entries']]) {
+          if (document.activeElement !== $(id) && !$(id).dataset.dirty) $(id).value = config[key];
+        }
+        $('#kaToggle').disabled = config.persistent_connections === undefined;
+        if (config.persistent_connections !== undefined && document.activeElement !== $('#kaToggle')) $('#kaToggle').checked = config.persistent_connections;
+      }
+    } catch { /* metrics still work without cache/config */ }
+  }
   else { mode = 'local'; if (!busy) await timed('GET', '/health'); }
   const b = $('#mode'); b.className = 'badge ' + (live ? 'live' : 'local'); b.textContent = live ? 'Live: server /api/stats' : 'Client-side measurements';
   $('#modeNote').textContent = live ? 'Real server metrics, refreshed every second.' :
     'The shared /api/stats endpoint isn\'t merged yet. Showing latency measured by this page against the real server (a /health ping every second plus anything you generate).';
-  render(live ? fromApi(live) : fromLocal()); loadStatic();
+  render(live ? fromApi(live, cache) : fromLocal()); loadStatic();
 }
 $('#pause').onclick = () => { paused = !paused; $('#pause').textContent = paused ? '▶ Resume' : '⏸ Pause'; if (paused) { $('#mode').className = 'badge off'; $('#mode').textContent = 'Paused'; } else tick(); };
 addEventListener('resize', () => lastRecent && drawChart());

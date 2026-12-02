@@ -610,7 +610,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="comma-separated subset of: " + ", ".join(ALL_SCENARIOS))
     parser.add_argument("--quick", action="store_true", help="fewer requests, for a fast check")
     parser.add_argument("--path", help="page used for the cache and bandwidth runs "
-                                       f"(default {BENCH_PAGE_PATH} on the private server, / otherwise)")
+                                       f"(default {BENCH_PAGE_PATH} on the private server, /health otherwise)")
     parser.add_argument("--out", default="benchmark_results", help="output folder")
     args = parser.parse_args(argv)
 
@@ -623,7 +623,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.target:
         host, _, port = args.target.rpartition(":")
         target = Target(host or "127.0.0.1", int(port))
-        page_path = args.path or "/"
+        page_path = args.path or "/health"
         if "concurrency" in scenarios:
             print("note: 100 simultaneous clients needs the server started with "
                   "--max-clients above 100")
