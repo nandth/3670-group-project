@@ -1,5 +1,6 @@
 """Add endpoints here. Handlers receive a complete request and return a response."""
 
+from . import api
 from .protocol import Request, Response
 
 
@@ -15,6 +16,7 @@ ROUTES = {
     ("GET", "/"): index,
     ("GET", "/health"): health,
 }
+ROUTES.update(api.API_ROUTES)  # adds all my api routes into nands table
 
 
 def dispatch(request: Request) -> Response:
@@ -28,5 +30,10 @@ def dispatch(request: Request) -> Response:
     if allowed:
         if "GET" in allowed:
             allowed.add("HEAD")
-        return Response(405, b"Method not allowed\n", {"Allow": ", ".join(sorted(allowed))})
+        allow = ", ".join(sorted(allowed))
+        if api.is_api_path(path):  # my api endpoints answer in json
+            return api.method_not_allowed(allow)
+        return Response(405, b"Method not allowed\n", {"Allow": allow})
+    if api.is_api_path(path):
+        return api.error_response("Not found", 404)
     return Response(404, b"Not found\n")
