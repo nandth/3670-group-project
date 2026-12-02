@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 
 JSON_TYPE = "application/json; charset=utf-8"
 MAX_PARAMS = 100
+MAX_JSON_DEPTH = 100
 HEX_DIGITS = "0123456789abcdefABCDEF"
 
 
@@ -156,6 +157,33 @@ def check_encodable(data):
         raise ApiError(400, "JSON contains invalid Unicode (unpaired surrogate)") from None
 
 
+def check_json_depth(text: str):
+    # limit nesting ourselves instead of relying on pythons recursion limit
+    depth = 0
+    in_string = False
+    escaped = False
+
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+
+        elif char == '"':
+            in_string = True
+
+        elif char in "[{":
+            depth += 1
+
+            if depth > MAX_JSON_DEPTH:
+                raise ApiError(400, "JSON is nested too deeply")
+
+        elif char in "]}":
+            depth -= 1
+
 def read_json(request: Request):
     # returns any json value (object, array, string, number, bool or null)
     # raises ApiError (400 or 415) for every kind of bad input
@@ -169,6 +197,8 @@ def read_json(request: Request):
         text = request.body.decode("utf-8")
     except UnicodeDecodeError:
         raise ApiError(400, "Request body is not valid UTF-8") from None
+    
+    check_json_depth(text)
 
     # the 3 hooks let json.loads call my functions while its parsing:
     #   parse_constant    -> NaN / Infinity
