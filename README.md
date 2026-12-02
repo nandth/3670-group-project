@@ -84,4 +84,20 @@ python3 -m unittest discover -s tests -v
 
 Tests cover persistent and closing connections, HTTP/1.0, HEAD, status codes,
 fragmented requests, pipelining, body boundaries, malformed input, timeouts,
-handler failures, and simultaneous clients while another handler is blocked.
+handler failures, and simultaneous clients while another handler is blocked. 
+
+## Static File Serving and Dashboard
+
+### Contribution: Shan Patel
+
+Contributed to the static file-serving functionality of the HTTP server.
+
+Key features:
+- Serving static resources such as HTML, CSS, JavaScript and images.
+- MIME type detection and Content-Type headers.
+- Secure file path validation.
+- GZIP compression.
+- ETag-based caching and conditional requests.
+- HTTP range requests and partial content delivery.
+- Static file statistics and configuration endpoints.
+- Static server dashboard integration.
